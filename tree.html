@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Family tree</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#C44716">
+<style>
+:root{--bg:#fbf6f1;--card:#fff;--ink:#2b1d16;--mute:#7a6a60;--acc:#a53410;--line:#d9c9bd;--m:#e8f0fa;--f:#fbe9ee;box-sizing:border-box}
+@media(prefers-color-scheme:dark){:root{--bg:#1d1612;--card:#2a201a;--ink:#f3e8e0;--mute:#b3a094;--acc:#e8693a;--line:#4a3a30;--m:#22303f;--f:#40262e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Georgia,'Times New Roman',serif;padding-bottom:env(safe-area-inset-bottom,0px)}
+button,input,select,textarea{font:inherit;color:inherit}
+header{background:#a53410;color:#fff;padding:12px 16px;padding-top:calc(12px + env(safe-area-inset-top,0px));display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:5}
+header h1{font-size:1.1rem;margin:0}header small{display:block;opacity:.85;font-size:.72rem}
+.btn{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:10px 16px;cursor:pointer}
+.btn.alt{background:transparent;color:var(--acc);border:1px solid var(--acc)}.btn.sm{padding:6px 12px}
+header .btn{background:#fff3}
+main{max-width:760px;margin:0 auto;padding:16px}
+.bar{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}.bar input{flex:1;min-width:140px}
+input,select,textarea{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+label{display:block;margin-top:10px;font-size:.85rem;color:var(--mute)}
+.tree,.tree ul{list-style:none;margin:0;padding-left:18px;border-left:2px solid var(--line)}
+.tree{padding-left:0;border:0}.tree li{margin:8px 0}
+.couple{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.p{border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:var(--card);cursor:pointer;text-align:left;border-left:5px solid var(--line)}
+.p.M{border-left-color:#4a82c4;background:var(--m)}.p.F{border-left-color:#d0527a;background:var(--f)}
+.p small{display:block;color:var(--mute);font-size:.75rem}.amp{color:var(--mute)}
+dialog{border:0;border-radius:14px;background:var(--bg);color:var(--ink);width:min(540px,94vw);max-height:90vh;padding:18px}
+dialog::backdrop{background:#0008}dialog h2{margin:0 0 6px}
+.row{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}.row .btn{flex:1}
+.facts p{margin:.2em 0}.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.empty{text-align:center;color:var(--mute);padding:30px}.err{color:var(--acc);min-height:1.2em}
+.box{border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0;background:var(--card)}
+.box small{color:var(--mute)}
+</style></head><body>
+<header><div><h1 id="ttl">Family tree</h1><small id="who"></small></div><button class="btn" id="menuBtn">Menu</button></header>
+<main id="app"><p class="empty">Loading…</p></main>
+<dialog id="dlg"></dialog>
+<script src="config.js"></script>
+<script>
+var C=window.FAMILY||{},OWN=C.owner||location.hostname.split('.')[0],REPO=C.repo||location.pathname.split('/')[1]||'',BR=C.branch||'main',FILE='people.json';
+function sg(k){try{return localStorage.getItem(k)||''}catch(e){return ''}}
+function ss(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}
+var TOKEN=sg('ft-token'),AKEY=sg('ft-key'),CODE=sg('ft-code'),MNAME=sg('ft-name'),P=[],q='';
+var $=function(s){return document.querySelector(s)},dlg=$('#dlg');
+$('#ttl').textContent=C.title||'Family tree';document.title=C.title||'Family tree';
+$('#who').textContent=TOKEN?'Signed in as admin':(CODE?'Signed in as '+MNAME:'');
+function esc(s){return String(s||'').replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function get(id){return P.find(function(p){return p.id===id})}
+function uid(){return 'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)}
+function years(p){return (p.born||'')+(p.died?' – '+p.died:'')}
+function pop(h){dlg.innerHTML=h;if(!dlg.open)dlg.showModal();var x=dlg.querySelector('#x');if(x)x.onclick=function(){dlg.close()}}
+function enc(s){var b=new TextEncoder().encode(s),r='';b.forEach(function(x){r+=String.fromCharCode(x)});return btoa(r)}
+function dec(s){var r=atob(s.replace(/\n/g,'')),a=new Uint8Array(r.length);for(var i=0;i<r.length;i++)a[i]=r.charCodeAt(i);return new TextDecoder().decode(a)}
+/* ---------- GitHub (admin) ---------- */
+var GU='https://api.github.com/repos/'+OWN+'/'+REPO+'/contents/'+FILE;
+function GH(){return{Authorization:'Bearer '+TOKEN,Accept:'application/vnd.github+json'}}
+async function commit(fn,message){
+ var r=await fetch(GU+'?ref='+BR+'&t='+Date.now(),{headers:GH()}),sha,arr=[];
+ if(r.ok){var j=await r.json();sha=j.sha;arr=JSON.parse(dec(j.content))}else if(r.status!==404)throw new Error('GitHub says '+r.status+'. Please check your token.');
+ arr=fn(arr);var b={message:message,content:enc(JSON.stringify(arr,null,1)),branch:BR};if(sha)b.sha=sha;
+ var w=await fetch(GU,{method:'PUT',headers:GH(),body:JSON.stringify(b)});
+ if(!w.ok)throw new Error('GitHub could not save ('+w.status+'). Check that your token allows “Contents: Read and write”.');
+ P=arr}
+function upsert(a,p){
+ var i=a.findIndex(function(x){return x.id===p.id});if(i>-1)a[i]=Object.assign(a[i],p);else a.push(p);
+ a.forEach(function(x){if(x.id!==p.id&&x.spouse===p.id&&p.spouse!==x.id)x.spouse=''});
+ if(p.spouse){var s=a.find(function(x){return x.id===p.spouse});if(s)s.spouse=p.id}
+ return a}
+/* ---------- Worker (members + suggestions) ---------- */
+async function wk(path,opt,auth){
+ opt=opt||{};opt.headers=Object.assign({'Content-Type':'application/json'},auth==='admin'?{'X-Admin-Key':AKEY}:{'X-Member-Code':CODE},opt.headers||{});
+ var r=await fetch(C.worker+path,opt),j={};try{j=await r.json()}catch(e){}
+ if(!r.ok)throw new Error(j.error||'Could not reach the server ('+r.status+').');return j}
+/* ---------- Load ---------- */
+async function load(){
+ try{
+  if(TOKEN){var g=await fetch(GU+'?ref='+BR+'&t='+Date.now(),{headers:GH()});if(g.ok){P=JSON.parse(dec((await g.json()).content));render();return}}
+  var r=await fetch(FILE+'?t='+Date.now());P=r.ok?await r.json():[];
+ }catch(e){P=[]}
+ render()}
+/* ---------- Tree ---------- */
+function card(p){return '<button class="p '+(p.gender||'')+'" data-id="'+p.id+'">'+esc(p.name)+'<small>'+esc(years(p)||p.place||'')+'</small></button>'}
+function kids(p){var ids=[p.id,p.spouse].filter(Boolean);return P.filter(function(c){return ids.indexOf(c.father)>-1||ids.indexOf(c.mother)>-1})}
+var drawn;
+function node(p){
+ if(drawn[p.id])return '';drawn[p.id]=1;var s=get(p.spouse);if(s)drawn[s.id]=1;
+ var inner=kids(p).map(node).join('');
+ return '<li><div class="couple">'+card(p)+(s?'<span class="amp">&amp;</span>'+card(s):'')+'</div>'+(inner?'<ul>'+inner+'</ul>':'')+'</li>'}
+function roots(){return P.filter(function(p){if(p.father||p.mother)return false;var s=get(p.spouse);return !(s&&(s.father||s.mother))})}
+function render(){
+ var h='<div class="bar"><input id="s" placeholder="Search a name" value="'+esc(q)+'"><button class="btn" id="add">+ Add person</button></div>';
+ if(q){var r=P.filter(function(p){return p.name.toLowerCase().indexOf(q.toLowerCase())>-1});h+='<div class="chips">'+(r.map(card).join('')||'<p class="empty">No one found.</p>')+'</div>'}
+ else if(!P.length)h+='<p class="empty">The tree is empty. Tap “Add person” to start with the oldest ancestor you know.</p>';
+ else{drawn={};h+='<ul class="tree">'+roots().map(node).join('')+'</ul>';var left=P.filter(function(p){return !drawn[p.id]});if(left.length)h+='<h3>Not yet placed</h3><div class="chips">'+left.map(card).join('')+'</div>'}
+ $('#app').innerHTML=h;$('#add').onclick=function(){edit()};
+ $('#s').oninput=function(e){q=e.target.value;render();var i=$('#s');i.focus();i.setSelectionRange(q.length,q.length)}}
+document.addEventListener('click',function(e){var b=e.target.closest('.p');if(b)show(b.dataset.id)});
+function opt(sel,gender,skip){return '<option value="">—</option>'+P.filter(function(p){return p.id!==skip&&(!gender||p.gender===gender)}).map(function(p){return '<option value="'+p.id+'"'+(p.id===sel?' selected':'')+'>'+esc(p.name)+(p.born?' ('+esc(p.born)+')':'')+'</option>'}).join('')}
+function show(id){
+ var p=get(id);if(!p)return;var par=[get(p.father),get(p.mother)].filter(Boolean),sp=get(p.spouse);
+ var sib=P.filter(function(x){return x.id!==id&&((p.father&&x.father===p.father)||(p.mother&&x.mother===p.mother))});
+ function sec(t,l){return l.length?'<b>'+t+'</b><div class="chips">'+l.map(card).join('')+'</div>':''}
+ pop('<h2>'+esc(p.name)+'</h2><div class="facts"><p style="color:var(--mute)">'+esc(years(p))+(p.place?' · '+esc(p.place):'')+'</p>'+(p.notes?'<p>'+esc(p.notes)+'</p>':'')+'</div>'+sec('Parents',par)+sec('Spouse',sp?[sp]:[])+sec('Brothers and sisters',sib)+sec('Children',kids(p))+
+ '<div class="row"><button class="btn" id="e">'+(TOKEN?'Edit':'Suggest a change')+'</button><button class="btn alt" id="c">+ Child</button><button class="btn alt" id="x">Close</button></div>');
+ $('#e').onclick=function(){edit(id)};
+ $('#c').onclick=function(){var d={};if(p.gender==='F'){d.mother=id;d.father=p.spouse}else{d.father=id;d.mother=p.spouse}edit(null,d)}}
+/* ---------- Edit / suggest ---------- */
+function edit(id,pre){
+ if(!TOKEN&&!CODE){pop('<h2>Sign in first</h2><p>To add people or suggest changes, sign in with the personal code the family admin gave you. The admin checks each suggestion before it appears in the tree.</p><div class="row"><button class="btn" id="si">Member sign-in</button><button class="btn alt" id="x">Close</button></div>');$('#si').onclick=memberIn;return}
+ var p=id?get(id):Object.assign({gender:'M'},pre||{});
+ pop('<h2>'+(id?'Edit person':'Add person')+'</h2>'+(TOKEN?'':'<p style="color:var(--mute);margin:0">Nothing changes in the tree until the admin approves it.</p>')+
+ '<label>Full name</label><input id="n" value="'+esc(p.name)+'"><label>Gender</label><select id="g"><option value="M"'+(p.gender==='M'?' selected':'')+'>Male</option><option value="F"'+(p.gender==='F'?' selected':'')+'>Female</option></select>'+
+ '<label>Born (year)</label><input id="b" value="'+esc(p.born)+'"><label>Died (year, if passed away)</label><input id="d" value="'+esc(p.died)+'"><label>Place</label><input id="pl" value="'+esc(p.place)+'">'+
+ '<label>Father</label><select id="fa">'+opt(p.father,'M',id)+'</select><label>Mother</label><select id="mo">'+opt(p.mother,'F',id)+'</select><label>Spouse</label><select id="sp">'+opt(p.spouse,'',id)+'</select>'+
+ '<label>What the family remembers</label><textarea id="no" rows="3">'+esc(p.notes)+'</textarea><p class="err" id="er"></p>'+
+ '<div class="row"><button class="btn" id="ok">'+(TOKEN?'Save':'Send for approval')+'</button>'+(id&&TOKEN?'<button class="btn alt" id="del">Delete</button>':'')+'<button class="btn alt" id="x">Cancel</button></div>');
+ $('#ok').onclick=async function(){
+  var n=$('#n').value.trim();if(!n){$('#n').focus();return}
+  var o={id:id||uid(),name:n,gender:$('#g').value,born:$('#b').value.trim(),died:$('#d').value.trim(),place:$('#pl').value.trim(),notes:$('#no').value.trim(),father:$('#fa').value,mother:$('#mo').value,spouse:$('#sp').value};
+  var b=this,t=b.textContent;b.disabled=true;b.textContent='Please wait…';
+  try{
+   if(TOKEN){await commit(function(a){return upsert(a,o)},(id?'Edit ':'Add ')+n);dlg.close();render()}
+   else{await wk('/suggest',{method:'POST',body:JSON.stringify({kind:id?'edit':'add',person:o})});pop('<h2>Thank you</h2><p>Your suggestion was sent. It will appear in the tree after the admin approves it.</p><div class="row"><button class="btn" id="x">Close</button></div>')}
+  }catch(e){b.disabled=false;b.textContent=t;$('#er').textContent=e.message}};
+ if($('#del'))$('#del').onclick=async function(){
+  if(!this.dataset.sure){this.dataset.sure=1;this.textContent='Tap again to delete';return}
+  try{await commit(function(a){a=a.filter(function(x){return x.id!==id});a.forEach(function(x){['father','mother','spouse'].forEach(function(k){if(x[k]===id)x[k]=''})});return a},'Delete '+p.name);dlg.close();render()}catch(e){$('#er').textContent=e.message}}}
+/* ---------- Relationship ---------- */
+function anc(id){var m={},st=[[id,0]];while(st.length){var c=st.pop(),p=get(c[0]);if(!p||(m[c[0]]!==undefined&&m[c[0]]<=c[1]))continue;m[c[0]]=c[1];if(p.father)st.push([p.father,c[1]+1]);if(p.mother)st.push([p.mother,c[1]+1])}return m}
+function ord(n){var s=['th','st','nd','rd'],v=n%100;return n+(s[(v-20)%10]||s[v]||s[0])}
+function gr(n){return n<2?'':(n===2?'grand':'great-'.repeat(n-2)+'grand')}
+function rel(a,b){
+ if(a===b)return 'That is the same person.';if(get(a).spouse===b)return 'They are husband and wife.';
+ var A=anc(a),B=anc(b),best=null;
+ for(var k in A)if(B[k]!==undefined&&(!best||A[k]+B[k]<best.t))best={k:k,x:A[k],y:B[k],t:A[k]+B[k]};
+ if(!best)return 'No blood relation found in this tree yet. Adding missing parents may connect them.';
+ var x=best.x,y=best.y,an=get(best.k).name,nm=get(a).name,nb=get(b).name;
+ if(x===0)return nm+' is a '+gr(y)+'parent of '+nb+'.';
+ if(y===0)return nb+' is a '+gr(x)+'parent of '+nm+'.';
+ if(x===1&&y===1)return nm+' and '+nb+' are brothers or sisters (common parent: '+an+').';
+ if(x===1||y===1){var o=Math.max(x,y);return (x===1?nb:nm)+' is an uncle or aunt'+(o>2?' ('+(o-2)+'× great)':'')+' of '+(x===1?nm:nb)+'. Common ancestor: '+an+'.'}
+ var c=Math.min(x,y)-1,r=Math.abs(x-y);
+ return 'They are '+ord(c)+' cousins'+(r?', '+r+' generation'+(r>1?'s':'')+' apart':'')+'. Common ancestor: '+an+'.'}
+function related(){
+ pop('<h2>How are we related?</h2><label>First person</label><select id="r1">'+opt('')+'</select><label>Second person</label><select id="r2">'+opt('')+'</select><p id="res" style="font-weight:bold"></p><div class="row"><button class="btn" id="f">Find</button><button class="btn alt" id="x">Close</button></div>');
+ $('#f').onclick=function(){var a=$('#r1').value,b=$('#r2').value;$('#res').textContent=(a&&b)?rel(a,b):'Choose two people.'}}
+/* ---------- Sign-in ---------- */
+function adminIn(){
+ pop('<h2>Admin sign-in</h2><p>Paste your GitHub access token. It stays in this browser only and lets this site save changes to the family tree. Never share it with anyone.</p><label>GitHub access token</label><input id="tk" type="password" autocomplete="off" value="'+esc(TOKEN)+'"><label>Admin key (the ADMIN_KEY you set in Cloudflare)</label><input id="ak" type="password" autocomplete="off" value="'+esc(AKEY)+'"><div class="row"><button class="btn" id="ok">Sign in</button><button class="btn alt" id="x">Cancel</button></div>');
+ $('#ok').onclick=function(){ss('ft-token',$('#tk').value.trim());ss('ft-key',$('#ak').value.trim());location.reload()}}
+function memberIn(){
+ pop('<h2>Member sign-in</h2><p>Enter the personal code the family admin gave you. After that you can suggest new people and changes. The admin checks each one before it appears in the tree.</p><label>Your code</label><input id="cd" autocapitalize="characters" autocomplete="off"><p class="err" id="er"></p><div class="row"><button class="btn" id="ok">Sign in</button><button class="btn alt" id="x">Cancel</button></div>');
+ $('#ok').onclick=async function(){CODE=$('#cd').value.trim().toUpperCase();try{var r=await wk('/verify',{method:'POST'});ss('ft-code',CODE);ss('ft-name',r.name);location.reload()}catch(e){CODE='';$('#er').textContent=e.message}}}
+function signOut(){['ft-token','ft-key','ft-code','ft-name'].forEach(function(k){ss(k,'')});location.reload()}
+/* ---------- Admin: suggestions & codes ---------- */
+function line(s){var p=s.person,n=function(i){var x=get(i);return x?x.name:''},bits=[];
+ if(p.born||p.died)bits.push(years(p));if(p.place)bits.push(p.place);if(p.father)bits.push('Father: '+n(p.father));if(p.mother)bits.push('Mother: '+n(p.mother));if(p.spouse)bits.push('Spouse: '+n(p.spouse));
+ return '<b>'+(s.kind==='add'?'Add ':'Change ')+esc(p.name)+'</b><br><small>'+esc(bits.join(' · '))+(p.notes?'<br>'+esc(p.notes):'')+'<br>Sent by '+esc(s.by)+'</small>'}
+async function suggestions(){
+ pop('<h2>Suggestions waiting</h2><div id="l"><p class="empty">Loading…</p></div><p class="err" id="er"></p><div class="row"><button class="btn alt" id="x">Close</button></div>');
+ try{var L=await wk('/suggestions',{},'admin');
+  $('#l').innerHTML=L.length?L.map(function(s){return '<div class="box" data-id="'+s.id+'">'+line(s)+'<div class="row"><button class="btn sm ap">Approve</button><button class="btn sm alt rj">Reject</button></div></div>'}).join(''):'<p class="empty">Nothing is waiting.</p>';
+  $('#l').onclick=async function(e){var bx=e.target.closest('.box');if(!bx||!(e.target.classList.contains('ap')||e.target.classList.contains('rj')))return;
+   var s=L.find(function(x){return x.id===bx.dataset.id});e.target.disabled=true;
+   try{if(e.target.classList.contains('ap'))await commit(function(a){return upsert(a,s.person)},'Approve: '+s.person.name);
+    await wk('/suggestions/'+s.id,{method:'DELETE'},'admin');bx.remove();render()}catch(er){e.target.disabled=false;$('#er').textContent=er.message}}
+ }catch(e){$('#l').innerHTML='';$('#er').textContent=e.message}}
+async function mine(){
+ pop('<h2>My changes</h2><p style="color:var(--mute)">Suggestions still waiting for the admin.</p><div id="l"><p class="empty">Loading…</p></div><p class="err" id="er"></p><div class="row"><button class="btn alt" id="x">Close</button></div>');
+ try{var L=await wk('/mine');$('#l').innerHTML=L.length?L.map(function(s){return '<div class="box" data-id="'+s.id+'">'+line(s)+'<div class="row"><button class="btn sm alt wd">Withdraw</button></div></div>'}).join(''):'<p class="empty">Nothing is waiting.</p>';
+  $('#l').onclick=async function(e){if(!e.target.classList.contains('wd'))return;var bx=e.target.closest('.box');try{await wk('/suggestions/'+bx.dataset.id,{method:'DELETE'});bx.remove()}catch(er){$('#er').textContent=er.message}}
+ }catch(e){$('#l').innerHTML='';$('#er').textContent=e.message}}
+async function codes(){
+ pop('<h2>Member codes</h2><p>Give each family member their own code. They enter it under “Member sign-in” in the menu. Remove a code to stop that person sending suggestions.</p><div id="l"><p class="empty">Loading…</p></div><label>Add a member</label><input id="nm" placeholder="Name"><p class="err" id="er"></p><div class="row"><button class="btn" id="ad">Create a code</button><button class="btn alt" id="x">Close</button></div>');
+ async function draw(){try{var L=await wk('/codes',{},'admin');$('#l').innerHTML=L.length?L.map(function(c){return '<div class="box" data-c="'+esc(c.code)+'"><b>'+esc(c.name)+'</b><br>Code: <b style="letter-spacing:2px;font-family:monospace">'+esc(c.code)+'</b><div class="row"><button class="btn sm alt rm">Remove</button></div></div>'}).join(''):'<p class="empty">No codes yet.</p>'}catch(e){$('#l').innerHTML='';$('#er').textContent=e.message}}
+ await draw();
+ $('#l').onclick=async function(e){if(!e.target.classList.contains('rm'))return;try{await wk('/codes/'+e.target.closest('.box').dataset.c,{method:'DELETE'},'admin');draw()}catch(er){$('#er').textContent=er.message}};
+ $('#ad').onclick=async function(){var n=$('#nm').value.trim();if(!n)return;try{await wk('/codes',{method:'POST',body:JSON.stringify({name:n})},'admin');$('#nm').value='';$('#er').textContent='';draw()}catch(e){$('#er').textContent=e.message}}}
+/* ---------- Backup ---------- */
+function backup(){var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(P,null,1)],{type:'application/json'}));a.download='family-tree-backup.json';document.body.appendChild(a);a.click();a.remove()}
+function restore(){
+ pop('<h2>Load a backup file</h2><p>This replaces the whole tree with the file you choose.</p><input id="f" type="file" accept=".json,application/json"><p class="err" id="er"></p><div class="row"><button class="btn" id="ok">Load</button><button class="btn alt" id="x">Cancel</button></div>');
+ $('#ok').onclick=function(){var f=$('#f').files[0];if(!f)return;var r=new FileReader();r.onload=async function(){try{var d=JSON.parse(r.result);if(!Array.isArray(d))throw 0;await commit(function(){return d},'Load backup');dlg.close();render()}catch(e){$('#er').textContent='That file could not be loaded.'}};r.readAsText(f)}}
+/* ---------- Menu ---------- */
+$('#menuBtn').onclick=function(){
+ var items=[];
+ if(TOKEN){items.push(['Suggestions waiting',suggestions],['Member codes',codes],['Load a backup file',restore])}
+ else if(CODE){items.push(['My changes',mine])}
+ items.push(['How are we related?',related],['Download a backup file',backup]);
+ items.push(TOKEN||CODE?['Sign out',signOut]:['Member sign-in',memberIn]);
+ if(!TOKEN)items.push(['Admin sign-in',adminIn]);
+ items.push(['About this site',function(){location.href='index.html'}]);
+ pop('<h2>Menu</h2><div class="row" style="flex-direction:column">'+items.map(function(it,i){return '<button class="btn alt" data-i="'+i+'">'+it[0]+'</button>'}).join('')+'<button class="btn alt" id="x">Close</button></div>');
+ dlg.querySelectorAll('[data-i]').forEach(function(b){b.onclick=function(){items[+b.dataset.i][1]()}})};
+load();
+</script></body></html>

@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Family tree</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#A53410">
+<style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#fbf6f1;color:#2b1d16;font:17px/1.6 Georgia,'Times New Roman',serif;text-align:center}
+.box{max-width:520px;padding:32px 22px}h1{font-size:2rem;margin:.2em 0;color:#a53410}p{color:#6b5a50}
+a.btn{display:inline-block;background:#a53410;color:#fff;text-decoration:none;border-radius:10px;padding:12px 22px;margin-top:10px}
+.help{margin-top:28px;padding:16px;border:1px solid #d9c9bd;border-radius:12px;background:#fff}.help b{color:#2b1d16}
+@media(prefers-color-scheme:dark){body{background:#1d1612;color:#f3e8e0}p{color:#b3a094}h1{color:#e8693a}.help{background:#2a201a;border-color:#4a3a30}.help b{color:#f3e8e0}a.btn{background:#e8693a}}
+</style></head><body>
+<div class="box">
+<h1 id="t">Family tree</h1>
+<p id="s"></p>
+<p>Find your parents, brothers and sisters, spouses and children, and follow the family back through the generations. Tap anyone in the tree to open their page.</p>
+<a class="btn" href="tree.html">View the family tree</a>
+<div class="help"><b>Help us complete the tree</b><p style="margin:.4em 0 0">Add the people who are missing, correct names and places, and write down what the family remembers about them.</p></div>
+</div>
+<script src="config.js"></script>
+<script>var C=window.FAMILY||{};document.getElementById('t').textContent=C.title||'Family tree';document.getElementById('s').textContent=C.subtitle||'';document.title=C.title||'Family tree';</script>
+</body></html>
