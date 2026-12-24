@@ -2,7 +2,10 @@
 <html lang="en"><head><meta charset="utf-8">
 <title>Family tree</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#C44716">
+<meta name="theme-color" content="#a53410">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
 :root{--bg:#fbf6f1;--card:#fff;--ink:#2b1d16;--mute:#7a6a60;--acc:#a53410;--line:#d9c9bd;--m:#e8f0fa;--f:#fbe9ee;box-sizing:border-box}
 @media(prefers-color-scheme:dark){:root{--bg:#1d1612;--card:#2a201a;--ink:#f3e8e0;--mute:#b3a094;--acc:#e8693a;--line:#4a3a30;--m:#22303f;--f:#40262e}}
@@ -40,7 +43,7 @@ dialog::backdrop{background:#0008}dialog h2{margin:0 0 6px}
 var C=window.FAMILY||{},OWN=C.owner||location.hostname.split('.')[0],REPO=C.repo||location.pathname.split('/')[1]||'',BR=C.branch||'main',FILE='people.json';
 function sg(k){try{return localStorage.getItem(k)||''}catch(e){return ''}}
 function ss(k,v){try{v?localStorage.setItem(k,v):localStorage.removeItem(k)}catch(e){}}
-var TOKEN=sg('ft-token'),AKEY=sg('ft-key'),CODE=sg('ft-code'),MNAME=sg('ft-name'),P=[],q='';
+var TOKEN=sg('ft-token'),AKEY=sg('ft-key'),CODE=sg('ft-code'),MNAME=sg('ft-name'),P=[],q='',BYN=sg('ft-by'),ME=sg('ft-me'),DEF=null;
 var $=function(s){return document.querySelector(s)},dlg=$('#dlg');
 $('#ttl').textContent=C.title||'Family tree';document.title=C.title||'Family tree';
 $('#who').textContent=TOKEN?'Signed in as admin':(CODE?'Signed in as '+MNAME:'');
@@ -62,7 +65,7 @@ async function commit(fn,message){
  if(!w.ok)throw new Error('GitHub could not save ('+w.status+'). Check that your token allows “Contents: Read and write”.');
  P=arr}
 function upsert(a,p){
- var i=a.findIndex(function(x){return x.id===p.id});if(i>-1)a[i]=Object.assign(a[i],p);else a.push(p);
+ var i=a.findIndex(function(x){return x.id===p.id});if(i>-1)a[i]=Object.assign(a[i],p);else{p.added=p.added||Date.now();a.push(p)}
  a.forEach(function(x){if(x.id!==p.id&&x.spouse===p.id&&p.spouse!==x.id)x.spouse=''});
  if(p.spouse){var s=a.find(function(x){return x.id===p.spouse});if(s)s.spouse=p.id}
  return a}
@@ -106,9 +109,8 @@ function show(id){
  $('#c').onclick=function(){var d={};if(p.gender==='F'){d.mother=id;d.father=p.spouse}else{d.father=id;d.mother=p.spouse}edit(null,d)}}
 /* ---------- Edit / suggest ---------- */
 function edit(id,pre){
- if(!TOKEN&&!CODE){pop('<h2>Sign in first</h2><p>To add people or suggest changes, sign in with the personal code the family admin gave you. The admin checks each suggestion before it appears in the tree.</p><div class="row"><button class="btn" id="si">Member sign-in</button><button class="btn alt" id="x">Close</button></div>');$('#si').onclick=memberIn;return}
  var p=id?get(id):Object.assign({gender:'M'},pre||{});
- pop('<h2>'+(id?'Edit person':'Add person')+'</h2>'+(TOKEN?'':'<p style="color:var(--mute);margin:0">Nothing changes in the tree until the admin approves it.</p>')+
+ pop('<h2>'+(id?'Edit person':'Add person')+'</h2>'+(TOKEN?'':'<p style="color:var(--mute);margin:0">Nothing changes in the tree until the admin approves it.</p><label>Your name</label><input id="by" maxlength="60" placeholder="So the admin knows who sent this" value="'+esc(BYN)+'"><input id="hp" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">')+
  '<label>Full name</label><input id="n" value="'+esc(p.name)+'"><label>Gender</label><select id="g"><option value="M"'+(p.gender==='M'?' selected':'')+'>Male</option><option value="F"'+(p.gender==='F'?' selected':'')+'>Female</option></select>'+
  '<label>Born (year)</label><input id="b" value="'+esc(p.born)+'"><label>Died (year, if passed away)</label><input id="d" value="'+esc(p.died)+'"><label>Place</label><input id="pl" value="'+esc(p.place)+'">'+
  '<label>Father</label><select id="fa">'+opt(p.father,'M',id)+'</select><label>Mother</label><select id="mo">'+opt(p.mother,'F',id)+'</select><label>Spouse</label><select id="sp">'+opt(p.spouse,'',id)+'</select>'+
@@ -117,10 +119,11 @@ function edit(id,pre){
  $('#ok').onclick=async function(){
   var n=$('#n').value.trim();if(!n){$('#n').focus();return}
   var o={id:id||uid(),name:n,gender:$('#g').value,born:$('#b').value.trim(),died:$('#d').value.trim(),place:$('#pl').value.trim(),notes:$('#no').value.trim(),father:$('#fa').value,mother:$('#mo').value,spouse:$('#sp').value};
+  if(!TOKEN&&!$('#by').value.trim()){$('#er').textContent='Please type your name.';$('#by').focus();return}
   var b=this,t=b.textContent;b.disabled=true;b.textContent='Please wait…';
   try{
    if(TOKEN){await commit(function(a){return upsert(a,o)},(id?'Edit ':'Add ')+n);dlg.close();render()}
-   else{await wk('/suggest',{method:'POST',body:JSON.stringify({kind:id?'edit':'add',person:o})});pop('<h2>Thank you</h2><p>Your suggestion was sent. It will appear in the tree after the admin approves it.</p><div class="row"><button class="btn" id="x">Close</button></div>')}
+   else{BYN=$('#by').value.trim();ss('ft-by',BYN);await wk('/suggest',{method:'POST',body:JSON.stringify({kind:id?'edit':'add',person:o,by:$('#by').value.trim(),website:$('#hp').value})});pop('<h2>Thank you</h2><p>Your suggestion was sent. It will appear in the tree after the admin approves it.</p><div class="row"><button class="btn" id="x">Close</button></div>')}
   }catch(e){b.disabled=false;b.textContent=t;$('#er').textContent=e.message}};
  if($('#del'))$('#del').onclick=async function(){
   if(!this.dataset.sure){this.dataset.sure=1;this.textContent='Tap again to delete';return}
@@ -155,7 +158,7 @@ function signOut(){['ft-token','ft-key','ft-code','ft-name'].forEach(function(k)
 /* ---------- Admin: suggestions & codes ---------- */
 function line(s){var p=s.person,n=function(i){var x=get(i);return x?x.name:''},bits=[];
  if(p.born||p.died)bits.push(years(p));if(p.place)bits.push(p.place);if(p.father)bits.push('Father: '+n(p.father));if(p.mother)bits.push('Mother: '+n(p.mother));if(p.spouse)bits.push('Spouse: '+n(p.spouse));
- return '<b>'+(s.kind==='add'?'Add ':'Change ')+esc(p.name)+'</b><br><small>'+esc(bits.join(' · '))+(p.notes?'<br>'+esc(p.notes):'')+'<br>Sent by '+esc(s.by)+'</small>'}
+ return '<b>'+(get(s.person.id)?'Change ':'Add ')+esc(p.name)+'</b><br><small>'+esc(bits.join(' · '))+(p.notes?'<br>'+esc(p.notes):'')+'<br>Sent by '+esc(s.by)+'</small>'}
 async function suggestions(){
  pop('<h2>Suggestions waiting</h2><div id="l"><p class="empty">Loading…</p></div><p class="err" id="er"></p><div class="row"><button class="btn alt" id="x">Close</button></div>');
  try{var L=await wk('/suggestions',{},'admin');
@@ -181,16 +184,49 @@ function backup(){var a=document.createElement('a');a.href=URL.createObjectURL(n
 function restore(){
  pop('<h2>Load a backup file</h2><p>This replaces the whole tree with the file you choose.</p><input id="f" type="file" accept=".json,application/json"><p class="err" id="er"></p><div class="row"><button class="btn" id="ok">Load</button><button class="btn alt" id="x">Cancel</button></div>');
  $('#ok').onclick=function(){var f=$('#f').files[0];if(!f)return;var r=new FileReader();r.onload=async function(){try{var d=JSON.parse(r.result);if(!Array.isArray(d))throw 0;await commit(function(){return d},'Load backup');dlg.close();render()}catch(e){$('#er').textContent='That file could not be loaded.'}};r.readAsText(f)}}
+/* ---------- Extra menu features ---------- */
+window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();DEF=e});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(function(){});
+function rnd(){return Math.random()-.5}
+async function installApp(){
+ dlg.close();
+ if(DEF){DEF.prompt();try{await DEF.userChoice}catch(e){}DEF=null;return}
+ pop('<h2>Save as an app</h2><p><b>Android (Chrome):</b> tap the ⋮ menu, then <b>Install app</b> or <b>Add to Home screen</b>.</p><p><b>iPhone (Safari):</b> tap the Share button, then <b>Add to Home Screen</b>.</p><p>It then opens full screen like an app.</p><div class="row"><button class="btn alt" id="x">Close</button></div>')}
+function recent(){
+ var L=P.map(function(p,i){return{p:p,i:i}}).sort(function(a,b){return ((b.p.added||0)-(a.p.added||0))||(b.i-a.i)}).slice(0,10);
+ pop('<h2>Recently added people</h2>'+(L.length?'<div class="chips">'+L.map(function(x){var p=x.p;return '<button class="p '+(p.gender||'')+'" data-id="'+p.id+'">'+esc(p.name)+'<small>'+(p.added?'Added '+new Date(p.added).toLocaleDateString():esc(years(p)||p.place||''))+'</small></button>'}).join('')+'</div>':'<p class="empty">No one has been added yet.</p>')+'<div class="row"><button class="btn alt" id="x">Close</button></div>')}
+function findMe(){
+ if(ME&&get(ME)){show(ME);return}
+ pop('<h2>Find myself</h2><p>Choose your name from the list. I will remember it on this device.</p><select id="me">'+opt('')+'</select><div class="row"><button class="btn" id="ok">This is me</button><button class="btn alt" id="x">Close</button></div>');
+ $('#ok').onclick=function(){var v=$('#me').value;if(!v)return;ME=v;ss('ft-me',v);show(v)}}
+function changeName(){
+ pop('<h2>Change my name</h2><p>This name is sent with your suggestions so the admin knows who they are from.</p><label>Your name</label><input id="n1" maxlength="60" value="'+esc(BYN)+'"><label>Which person in the tree are you? (optional)</label><select id="me">'+opt(ME)+'</select><div class="row"><button class="btn" id="ok">Save</button><button class="btn alt" id="x">Cancel</button></div>');
+ $('#ok').onclick=function(){BYN=$('#n1').value.trim();ME=$('#me').value;ss('ft-by',BYN);ss('ft-me',ME);dlg.close()}}
+function quiz(){
+ var Q=[];
+ P.forEach(function(p){var f=get(p.father),m=get(p.mother),s=get(p.spouse);
+  if(f)Q.push({t:'Who is the father of '+p.name+'?',a:f,g:'M'});
+  if(m)Q.push({t:'Who is the mother of '+p.name+'?',a:m,g:'F'});
+  if(s)Q.push({t:'Who is '+p.name+' married to?',a:s,g:s.gender})});
+ if(Q.length<3||P.length<4){pop('<h2>Family quiz</h2><p>Add more people first. The quiz needs at least four people and a few parents or spouses.</p><div class="row"><button class="btn alt" id="x">Close</button></div>');return}
+ Q.sort(rnd);Q=Q.slice(0,5);var i=0,score=0;
+ function ask(){
+  if(i>=Q.length){pop('<h2>Family quiz</h2><p style="font-size:1.2rem">You got <b>'+score+' of '+Q.length+'</b>.</p><div class="row"><button class="btn" id="again">Play again</button><button class="btn alt" id="x">Close</button></div>');$('#again').onclick=quiz;return}
+  var q=Q[i],o=P.filter(function(p){return p.id!==q.a.id&&p.gender===q.g}).sort(rnd).slice(0,3);
+  if(o.length<3)o=P.filter(function(p){return p.id!==q.a.id}).sort(rnd).slice(0,3);
+  o.push(q.a);o.sort(rnd);
+  pop('<h2>Family quiz</h2><p style="color:var(--mute)">Question '+(i+1)+' of '+Q.length+'</p><p><b>'+esc(q.t)+'</b></p><div id="o">'+o.map(function(p){return '<button class="p qo" data-o="'+p.id+'" style="display:block;width:100%;margin:6px 0">'+esc(p.name)+'</button>'}).join('')+'</div><p id="fb"></p><div class="row"><button class="btn" id="nx" style="display:none">Next</button><button class="btn alt" id="x">Close</button></div>');
+  $('#o').onclick=function(e){var b=e.target.closest('[data-o]');if(!b||b.disabled)return;var ok=b.dataset.o===q.a.id;if(ok)score++;
+   dlg.querySelectorAll('[data-o]').forEach(function(x){x.disabled=true;if(x.dataset.o===q.a.id)x.style.borderLeftColor='#2e9e4f'});
+   if(!ok)b.style.borderLeftColor='#d33';
+   $('#fb').textContent=ok?'Correct!':'Not quite. It is '+q.a.name+'.';$('#nx').style.display=''};
+  $('#nx').onclick=function(){i++;ask()}}
+ ask()}
 /* ---------- Menu ---------- */
 $('#menuBtn').onclick=function(){
- var items=[];
- if(TOKEN){items.push(['Suggestions waiting',suggestions],['Member codes',codes],['Load a backup file',restore])}
- else if(CODE){items.push(['My changes',mine])}
- items.push(['How are we related?',related],['Download a backup file',backup]);
- items.push(TOKEN||CODE?['Sign out',signOut]:['Member sign-in',memberIn]);
- if(!TOKEN)items.push(['Admin sign-in',adminIn]);
- items.push(['About this site',function(){location.href='index.html'}]);
- pop('<h2>Menu</h2><div class="row" style="flex-direction:column">'+items.map(function(it,i){return '<button class="btn alt" data-i="'+i+'">'+it[0]+'</button>'}).join('')+'<button class="btn alt" id="x">Close</button></div>');
+ var items=[['Save as an app',installApp],[TOKEN?'Sign out':'Sign in',TOKEN?signOut:adminIn],['How are we related?',related],['Family quiz',quiz],['Recently added people',recent],['Find myself',findMe],['Change my name'+(BYN?' ('+BYN+')':''),changeName],['About this site',function(){location.href='index.html'}]];
+ if(TOKEN)items.splice(2,0,['Suggestions waiting',suggestions],['Download a backup file',backup],['Load a backup file',restore]);
+ pop('<h2>Menu</h2><div class="row" style="flex-direction:column">'+items.map(function(it,i){return '<button class="btn alt" data-i="'+i+'">'+esc(it[0])+'</button>'}).join('')+'<button class="btn alt" id="x">Close</button></div><p style="color:var(--mute);font-size:.88rem">This is the shared family tree. Anyone can suggest a change: open a person and tap Suggest a change. The admin approves each one.</p>');
  dlg.querySelectorAll('[data-i]').forEach(function(b){b.onclick=function(){items[+b.dataset.i][1]()}})};
 load();
 </script></body></html>
