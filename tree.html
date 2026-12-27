@@ -69,7 +69,7 @@ function upsert(a,p){
  a.forEach(function(x){if(x.id!==p.id&&x.spouse===p.id&&p.spouse!==x.id)x.spouse=''});
  if(p.spouse){var s=a.find(function(x){return x.id===p.spouse});if(s)s.spouse=p.id}
  return a}
-/* ---------- Worker (members + suggestions) ---------- */
+/* ---------- Worker (suggestions) ---------- */
 async function wk(path,opt,auth){
  opt=opt||{};opt.headers=Object.assign({'Content-Type':'application/json'},auth==='admin'?{'X-Admin-Key':AKEY}:{'X-Member-Code':CODE},opt.headers||{});
  var r=await fetch(C.worker+path,opt),j={};try{j=await r.json()}catch(e){}
@@ -112,6 +112,47 @@ function edit(id,pre){
  var p=id?get(id):Object.assign({gender:'M'},pre||{});
  pop('<h2>'+(id?'Edit person':'Add person')+'</h2>'+(TOKEN?'':'<p style="color:var(--mute);margin:0">Nothing changes in the tree until the admin approves it.</p><label>Your name</label><input id="by" maxlength="60" placeholder="So the admin knows who sent this" value="'+esc(BYN)+'"><input id="hp" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">')+
  '<label>Full name</label><input id="n" value="'+esc(p.name)+'"><label>Gender</label><select id="g"><option value="M"'+(p.gender==='M'?' selected':'')+'>Male</option><option value="F"'+(p.gender==='F'?' selected':'')+'>Female</option></select>'+
+ '<label>Born (year)</label><input id="b" value="'+esc(p.born)+'"><label>Died (year, if passed away)</label><input id="d" value="'+esc(p.died)+'"><label>Place</label><input id="pl" value="'+esc(p.place)+'">'+
+ '<label>Father</label><select id="fa">'+opt(p.father,'M',id)+'</select><label>Mother</label><select id="mo">'+opt(p.mother,'F',id)+'</select><label>Spouse</label><select id="sp">'+opt(p.spouse,'',id)+'</select>'+
+ '<label>What the family remembers</label><textarea id="no" rows="3">'+esc(p.notes)+'</textarea><p class="err" id="er"></p>'+
+ '<div class="row"><button class="btn" id="ok">'+(TOKEN?'Save':'Send for approval')+'</button>'+(id&&TOKEN?'<button class="btn alt" id="del">Delete</button>':'')+'<button class="btn alt" id="x">Cancel</button></div>');
+ $('#ok').onclick=async function(){
+  var n=$('#n').value.trim();if(!n){$('#n').focus();return}
+  var o={id:id||uid(),name:n,gender:$('#g').value,born:$('#b').value.trim(),died:$('#d').value.trim(),place:$('#pl').value.trim(),notes:$('#no').value.trim(),father:$('#fa').value,mother:$('#mo').value,spouse:$('#sp').value};
+  if(!TOKEN&&!$('#by').value.trim()){$('#er').textContent='Please type your name.';$('#by').focus();return}
+  var b=this,t=b.textContent;b.disabled=true;b.textContent='Please wait…';
+  try{
+   if(TOKEN){await commit(function(a){return upsert(a,o)},(id?'Edit ':'Add ')+n);dlg.close();render()}
+   else{BYN=$('#by').value.trim();ss('ft-by',BYN);await wk('/suggest',{method:'POST',body:JSON.stringify({kind:id?'edit':'add',person:o,by:$('#by').value.trim(),website:$('#hp').value})});pop('<h2>Thank you</h2><p>Your suggestion was sent. It will appear in the tree after the admin approves it.</p><div class="row"><button class="btn" id="x">Close</button></div>')}
+  }catch(e){b.disabled=false;b.textContent=t;$('#er').textContent=e.message}};
+ if($('#del'))$('#del').onclick=async function(){
+  if(!this.dataset.sure){this.dataset.sure=1;this.textContent='Tap again to delete';return}
+  try{await commit(function(a){a=a.filter(function(x){return x.id!==id});a.forEach(function(x){['father','mother','spouse'].forEach(function(k){if(x[k]===id)x[k]=''})});return a},'Delete '+p.name);dlg.close();render()}catch(e){$('#er').textContent=e.message}}}
+/* ---------- Relationship ---------- */
+function anc(id){var m={},st=[[id,0]];while(st.length){var c=st.pop(),p=get(c[0]);if(!p||(m[c[0]]!==undefined&&m[c[0]]<=c[1]))continue;m[c[0]]=c[1];if(p.father)st.push([p.father,c[1]+1]);if(p.mother)st.push([p.mother,c[1]+1])}return m}
+function ord(n){var s=['th','st','nd','rd'],v=n%100;return n+(s[(v-20)%10]||s[v]||s[0])}
+function gr(n){return n<2?'':(n===2?'grand':'great-'.repeat(n-2)+'grand')}
+function rel(a,b){
+ if(a===b)return 'That is the same person.';if(get(a).spouse===b)return 'They are husband and wife.';
+ var A=anc(a),B=anc(b),best=null;
+ for(var k in A)if(B[k]!==undefined&&(!best||A[k]+B[k]<best.t))best={k:k,x:A[k],y:B[k],t:A[k]+B[k]};
+ if(!best)return 'No blood relation found in this tree yet. Adding missing parents may connect them.';
+ var x=best.x,y=best.y,an=get(best.k).name,nm=get(a).name,nb=get(b).name;
+ if(x===0)return nm+' is a '+gr(y)+'parent of '+nb+'.';
+ if(y===0)return nb+' is a '+gr(x)+'parent of '+nm+'.';
+ if(x===1&&y===1)return nm+' and '+nb+' are brothers or sisters (common parent: '+an+').';
+ if(x===1||y===1){var o=Math.max(x,y);return (x===1?nb:nm)+' is an uncle or aunt'+(o>2?' ('+(o-2)+'× great)':'')+' of '+(x===1?nm:nb)+'. Common ancestor: '+an+'.'}
+ var c=Math.min(x,y)-1,r=Math.abs(x-y);
+ return 'They are '+ord(c)+' cousins'+(r?', '+r+' generation'+(r>1?'s':'')+' apart':'')+'. Common ancestor: '+an+'.'}
+function related(){
+ pop('<h2>How are we related?</h2><label>First person</label><select id="r1">'+opt('')+'</select><label>Second person</label><select id="r2">'+opt('')+'</select><p id="res" style="font-weight:bold"></p><div class="row"><button class="btn" id="f">Find</button><button class="btn alt" id="x">Close</button></div>');
+ $('#f').onclick=function(){var a=$('#r1').value,b=$('#r2').value;$('#res').textContent=(a&&b)?rel(a,b):'Choose two people.'}}
+/* ---------- Sign-in ---------- */
+function adminIn(){
+ pop('<h2>Admin sign-in</h2><p>Paste your GitHub access token. It stays in this browser only and lets this site save changes to the family tree. Never share it with anyone.</p><label>GitHub access token</label><input id="tk" type="password" autocomplete="off" value="'+esc(TOKEN)+'"><label>Admin key (the ADMIN_KEY you set in Cloudflare)</label><input id="ak" type="password" autocomplete="off" value="'+esc(AKEY)+'"><div class="row"><button class="btn" id="ok">Sign in</button><button class="btn alt" id="x">Cancel</button></div>');
+ $('#ok').onclick=function(){ss('ft-token',$('#tk').value.trim());ss('ft-key',$('#ak').value.trim());location.reload()}}
+function signOut(){['ft-token','ft-key','ft-code','ft-name'].forEach(function(k){ss(k,'')});location.reload()}
+/* ---------- Admin: suggestions ----------n" value="'+esc(p.name)+'"><label>Gender</label><select id="g"><option value="M"'+(p.gender==='M'?' selected':'')+'>Male</option><option value="F"'+(p.gender==='F'?' selected':'')+'>Female</option></select>'+
  '<label>Born (year)</label><input id="b" value="'+esc(p.born)+'"><label>Died (year, if passed away)</label><input id="d" value="'+esc(p.died)+'"><label>Place</label><input id="pl" value="'+esc(p.place)+'">'+
  '<label>Father</label><select id="fa">'+opt(p.father,'M',id)+'</select><label>Mother</label><select id="mo">'+opt(p.mother,'F',id)+'</select><label>Spouse</label><select id="sp">'+opt(p.spouse,'',id)+'</select>'+
  '<label>What the family remembers</label><textarea id="no" rows="3">'+esc(p.notes)+'</textarea><p class="err" id="er"></p>'+
