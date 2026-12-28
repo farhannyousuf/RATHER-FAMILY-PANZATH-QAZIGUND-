@@ -106,12 +106,7 @@ function show(id){
  pop('<h2>'+esc(p.name)+'</h2><div class="facts"><p style="color:var(--mute)">'+esc(years(p))+(p.place?' · '+esc(p.place):'')+'</p>'+(p.notes?'<p>'+esc(p.notes)+'</p>':'')+'</div>'+sec('Parents',par)+sec('Spouse',sp?[sp]:[])+sec('Brothers and sisters',sib)+sec('Children',kids(p))+
  '<div class="row"><button class="btn" id="e">'+(TOKEN?'Edit':'Suggest a change')+'</button><button class="btn alt" id="c">+ Child</button><button class="btn alt" id="x">Close</button></div>');
  $('#e').onclick=function(){edit(id)};
- $('#c').onclick=function(){var d={};if(p.gender==='F'){d.mother=id;d.father=p.spouse}else{d.father=id;d.mother=p.spouse}edit(null,d)}}
-/* ---------- Edit / suggest ---------- */
-function edit(id,pre){
- var p=id?get(id):Object.assign({gender:'M'},pre||{});
- pop('<h2>'+(id?'Edit person':'Add person')+'</h2>'+(TOKEN?'':'<p style="color:var(--mute);margin:0">Nothing changes in the tree until the admin approves it.</p><label>Your name</label><input id="by" maxlength="60" placeholder="So the admin knows who sent this" value="'+esc(BYN)+'"><input id="hp" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">')+
- '<label>Full name</label><input id="n" value="'+esc(p.name)+'"><label>Gender</label><select id="g"><option value="M"'+(p.gender==='M'?' selected':'')+'>Male</option><option value="F"'+(p.gender==='F'?' selected':'')+'>Female</option></select>'+
+ $('#c').onclick=function(){var d={};if(p.gender==='F'){d.mother=id;d.father=p.spouse}else{d.father=id;d.mother=p.spouse}edit(null,d)}}'+esc(p.name)+'"><label>Gender</label><select id="g"><option value="M"'+(p.gender==='M'?' selected':'')+'>Male</option><option value="F"'+(p.gender==='F'?' selected':'')+'>Female</option></select>'+
  '<label>Born (year)</label><input id="b" value="'+esc(p.born)+'"><label>Died (year, if passed away)</label><input id="d" value="'+esc(p.died)+'"><label>Place</label><input id="pl" value="'+esc(p.place)+'">'+
  '<label>Father</label><select id="fa">'+opt(p.father,'M',id)+'</select><label>Mother</label><select id="mo">'+opt(p.mother,'F',id)+'</select><label>Spouse</label><select id="sp">'+opt(p.spouse,'',id)+'</select>'+
  '<label>What the family remembers</label><textarea id="no" rows="3">'+esc(p.notes)+'</textarea><p class="err" id="er"></p>'+
