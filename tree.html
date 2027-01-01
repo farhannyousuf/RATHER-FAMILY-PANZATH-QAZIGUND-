@@ -245,4 +245,5 @@ $('#menuBtn').onclick=function(){
  pop('<h2>Menu</h2><div class="row" style="flex-direction:column">'+items.map(function(it,i){return '<button class="btn alt" data-i="'+i+'">'+esc(it[0])+'</button>'}).join('')+'<button class="btn alt" id="x">Close</button></div><p style="color:var(--mute);font-size:.88rem">This is the shared family tree. Anyone can suggest a change: open a person and tap Suggest a change. The admin approves each one.</p>');
  dlg.querySelectorAll('[data-i]').forEach(function(b){b.onclick=function(){items[+b.dataset.i][1]()}})};
 load();
-</script></body></html>
+
+</script><script src="photos.js"></script></body></html>
